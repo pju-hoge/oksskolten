@@ -1,0 +1,46 @@
+services:
+  server:
+    image: oksskolten-server-oci
+    command: node /app/dist-server/server/index.js
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      AUTH_DISABLED: 1
+    volumes: !override
+      - oksskolten_data:/data
+      - ./dist-server:/app/dist-server
+      - ./dist:/app/dist
+    env_file:
+      - path: .env
+        required: true
+    ports:
+      - 3000:3000
+    mem_limit: 0
+    healthcheck:
+      test: [CMD, curl, -f, http://localhost:3000/api/health]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  frontend:
+    deploy:
+      replicas: 0
+
+  meilisearch:
+    environment:
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: 
+    ports: !override []
+    volumes:
+      - meili_data:/meili_data
+
+  rss-bridge:
+    ports: !override []
+
+  flaresolverr:
+    ports: !override []
+
+volumes:
+  oksskolten_data:
+  meili_data:

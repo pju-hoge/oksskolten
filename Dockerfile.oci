@@ -1,0 +1,5 @@
+FROM oksskolten-server
+
+USER root
+RUN npm install --no-save pino-pretty 2>&1 | tail -3
+USER app
