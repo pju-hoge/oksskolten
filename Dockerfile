@@ -30,7 +30,11 @@ ENV BUILD_DATE=${BUILD_DATE}
 
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN npm ci --omit=dev
+# 2026-10-16 エルちゃん: AUTH_DISABLED=1 は NODE_ENV=development を要求し、その分岐で
+#   pino-pretty（devDependency）を transport に使う。--omit=dev だと transport target を
+#   解決できず "unable to determine transport target for pino-pretty" で即死するため、
+#   runtime でも dev 依存を残す。⚠️--no-package-lock を付けると npm が edgesOut エラーで落ちる。
+RUN npm ci
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/dist-server ./dist-server
 COPY migrations ./migrations

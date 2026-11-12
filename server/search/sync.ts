@@ -5,6 +5,10 @@ import { logger } from '../logger.js'
 
 const log = logger.child('search')
 
+// SEARCH_ENABLED=0: Meilisearch is not deployed here. Every sync entry point
+// returns early so callers (article routes, cron tasks) stay silent.
+const SEARCH_ENABLED = process.env.SEARCH_ENABLED !== '0'
+
 // --- State ---
 
 let searchReady = false
@@ -54,6 +58,7 @@ const BATCH_SIZE = 1000
 const MEILI_TASK_TIMEOUT_MS = 300_000
 
 export async function rebuildSearchIndex(): Promise<void> {
+  if (!SEARCH_ENABLED) return
   if (rebuilding) {
     log.info('Rebuild already in progress, skipping')
     return
@@ -164,6 +169,7 @@ export async function rebuildSearchIndex(): Promise<void> {
  * full refresh still happens periodically.
  */
 export async function ensureSearchIndex(): Promise<void> {
+  if (!SEARCH_ENABLED) return
   // Step 1: existence and population check. Failures here usually mean
   // Meilisearch is unreachable, so we want to fall through to the rebuild
   // path so the startup retry loop can confirm whether Meili is back.
@@ -212,6 +218,7 @@ export async function ensureSearchIndex(): Promise<void> {
 // --- Fire-and-forget sync helpers ---
 
 export function syncArticleToSearch(doc: MeiliArticleDoc): void {
+  if (!SEARCH_ENABLED) return
   try {
     const client = getSearchClient()
     const index = client.index(ARTICLES_INDEX)
@@ -228,6 +235,7 @@ export function syncArticleToSearch(doc: MeiliArticleDoc): void {
 }
 
 export function deleteArticleFromSearch(id: number): void {
+  if (!SEARCH_ENABLED) return
   try {
     const client = getSearchClient()
     const index = client.index(ARTICLES_INDEX)
@@ -244,6 +252,7 @@ export function deleteArticleFromSearch(id: number): void {
 }
 
 export function syncArticleScoreToSearch(id: number, score: number): void {
+  if (!SEARCH_ENABLED) return
   try {
     const client = getSearchClient()
     const index = client.index(ARTICLES_INDEX)
@@ -256,6 +265,7 @@ export function syncArticleScoreToSearch(id: number, score: number): void {
 }
 
 export function syncArticleFiltersToSearch(updates: { id: number; is_unread?: boolean; is_liked?: boolean; is_bookmarked?: boolean }[]): void {
+  if (!SEARCH_ENABLED) return
   if (updates.length === 0) return
   try {
     const client = getSearchClient()
@@ -269,6 +279,7 @@ export function syncArticleFiltersToSearch(updates: { id: number; is_unread?: bo
 }
 
 export function deleteArticlesFromSearch(articleIds: number[]): void {
+  if (!SEARCH_ENABLED) return
   if (articleIds.length === 0) return
   try {
     const client = getSearchClient()
@@ -294,6 +305,7 @@ export function deleteArticlesFromSearch(articleIds: number[]): void {
  * Skips if an index rebuild is in progress (the rebuild will include fresh scores).
  */
 export async function syncAllScoredArticlesToSearch(): Promise<number> {
+  if (!SEARCH_ENABLED) return 0
   if (rebuilding) {
     log.info('Index rebuild in progress, skipping score sync')
     return 0
@@ -318,6 +330,7 @@ export async function syncAllScoredArticlesToSearch(): Promise<number> {
 }
 
 export function syncArticlesByFeedToSearch(docs: MeiliArticleDoc[]): void {
+  if (!SEARCH_ENABLED) return
   if (docs.length === 0) return
   try {
     const client = getSearchClient()

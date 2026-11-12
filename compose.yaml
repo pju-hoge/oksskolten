@@ -1,14 +1,27 @@
 services:
   server:
+    # 2026-10-09 エルちゃん: 再起動で自動復帰するよう restart を明示（従来は no で落ちたままだった）
+    restart: unless-stopped
+    # 2026-10-03 エルちゃん: nofile=1024 で EMFILE クラッシュ（3週間前のMeilisearch停止と併発）
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     build:
       context: .
-      target: dev
+      target: runtime
       args:
         GIT_COMMIT: ${GIT_COMMIT:-unknown}
         GIT_TAG: ${GIT_TAG:-unknown}
         BUILD_DATE: ${BUILD_DATE:-unknown}
-    command: npm run dev:server
+    # 2026-10-16 エルちゃん: 本番コマンドへ切替。dev の `tsx watch` は esbuild を残し
+    #   fd を使い切って EMFILE で死ぬ（コンテナは Up のままなので restart が効かない）。
+    #   runtime イメージは build ステージから dist/ と dist-server/ を取り込んで自己完結する。
+    command: []
     environment:
+      # 2026-10-16 エルちゃん: AUTH_DISABLED=1 は NODE_ENV=development を要求する
+      #   （server/index.ts:25 の FATAL）。MSO が無認証で API を叩くため認証は切ったままにする。
+      #   プロセスは本番コマンド（node dist-server/...）で走る＝tsx watch は使わない。
       NODE_ENV: development
       PORT: 3000
       DATABASE_URL: file:/data/rss.db
@@ -19,14 +32,19 @@ services:
       PARSE_MAX_THREADS: "2"
       CRON_SCHEDULE: "*/5 * * * *"
       MEILI_URL: http://meilisearch:7700
+      # 2026-11-12 エルちゃん: Meilisearch は意図的に停止（検索は未使用）。
+      #   同期タスクだけが動いて ENOTFOUND を吐き続けていたので、アプリ側の
+      #   ensure/rebuild/sync をまとめて無効化する（server/index.ts の SEARCH_ENABLED）。
+      SEARCH_ENABLED: "0"
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       VLLM_BASE_URL: http://host.docker.internal:8000
     env_file:
       - path: .env
         required: false
     volumes:
-      - .:/app
-      - server_node_modules:/app/node_modules
+      # 2026-10-16 エルちゃん: .:/app と server_node_modules を外した。
+      #   runtime イメージが自分の dist/・dist-server/・node_modules を持つため、
+      #   ホストの古い成果物（dist-server は 6/9 のまま）が被さると本番コマンドが古いコードで走る。
       - ${DATA_DIR:-./data}:/data
     ports:
       - "3000:3000"
@@ -41,12 +59,12 @@ services:
         condition: service_started
       flaresolverr:
         condition: service_started
-      meilisearch:
-        condition: service_healthy
     networks:
       - internal
 
   frontend:
+    # 2026-10-09 エルちゃん: 再起動で自動復帰するよう restart を明示
+    restart: unless-stopped
     build:
       context: .
       target: dev
@@ -65,23 +83,25 @@ services:
     networks:
       - internal
 
-  meilisearch:
-    image: getmeili/meilisearch:v1.13
-    restart: unless-stopped
-    environment:
-      MEILI_DB_PATH: /meili_data
-      MEILI_LOG_LEVEL: WARN
-    volumes:
-      - meili_data:/meili_data
-    ports:
-      - "7700:7700"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    networks:
-      - internal
+  # 2026-09-11: meilisearch をロードしない（メモリ削減・2.8GB解放）。
+  # oksskolten 本体 (server) は SQLite(rss.db) で記事管理し、無効でも動作する。
+  # meilisearch:
+  #   image: getmeili/meilisearch:v1.13
+  #   restart: unless-stopped
+  #   environment:
+  #     MEILI_DB_PATH: /meili_data
+  #     MEILI_LOG_LEVEL: WARN
+  #   volumes:
+  #     - meili_data:/meili_data
+  #   ports:
+  #     - "7700:7700"
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
+  #     interval: 5s
+  #     timeout: 3s
+  #     retries: 10
+  #   networks:
+  #     - internal
 
   rss-bridge:
     image: rssbridge/rss-bridge:latest

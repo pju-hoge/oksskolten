@@ -21,6 +21,12 @@ import { oauthRoutes } from './oauthRoutes.js'
 import { fetchAllFeeds } from './fetcher.js'
 import { ensureSearchIndex, rebuildSearchIndex, isSearchReady, syncAllScoredArticlesToSearch } from './search/sync.js'
 
+// Search (Meilisearch) is optional. SEARCH_ENABLED=0 disables the index
+// ensure/rebuild/sync tasks entirely — this deployment runs without a
+// Meilisearch container on purpose, and the tasks only produced
+// `getaddrinfo ENOTFOUND meilisearch` noise every cycle.
+const SEARCH_ENABLED = process.env.SEARCH_ENABLED !== '0'
+
 // --- Startup guards ---
 if (process.env.AUTH_DISABLED === '1' && process.env.NODE_ENV !== 'development') {
   log.error('FATAL: AUTH_DISABLED=1 requires NODE_ENV=development. Set NODE_ENV=development in your .env or environment.')
@@ -183,7 +189,7 @@ cronTasks.push(cron.schedule(SCORE_RECALC_SCHEDULE, async () => {
   try {
     const { updated } = recalculateScores()
     log.info(`[cron] Scores recalculated: ${updated} articles`)
-    if (updated > 0) {
+    if (updated > 0 && SEARCH_ENABLED) {
       const synced = await syncAllScoredArticlesToSearch()
       log.info(`[cron] Score sync to search: ${synced} articles`)
     }
@@ -206,7 +212,7 @@ cronTasks.push(cron.schedule(SHRINK_MEM_SCHEDULE, () => {
 // a full rebuild when the index is missing or empty, so HMR restarts and
 // normal redeploys don't pile up rebuild tasks on the Meilisearch queue.
 // Retry with backoff if Meilisearch is not yet reachable on first attempt.
-void (async () => {
+if (SEARCH_ENABLED) void (async () => {
   const retries = [0, 5_000, 15_000, 30_000]
   for (const delay of retries) {
     if (delay) await new Promise((r) => setTimeout(r, delay))
@@ -220,7 +226,7 @@ void (async () => {
   log.error('[search] All initial ensure attempts failed, will retry on next 6h cron')
 })()
 
-cronTasks.push(cron.schedule('0 */6 * * *', async () => {
+if (SEARCH_ENABLED) cronTasks.push(cron.schedule('0 */6 * * *', async () => {
   log.info('[cron] Search index rebuild triggered')
   try {
     await rebuildSearchIndex()
