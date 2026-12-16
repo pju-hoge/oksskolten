@@ -85,26 +85,27 @@ services:
 
   # 2026-09-11: meilisearch をロードしない（メモリ削減・2.8GB解放）。
   # oksskolten 本体 (server) は SQLite(rss.db) で記事管理し、無効でも動作する。
-  # meilisearch:
-  #   image: getmeili/meilisearch:v1.13
-  #   restart: unless-stopped
-  #   environment:
-  #     MEILI_DB_PATH: /meili_data
-  #     MEILI_LOG_LEVEL: WARN
-  #   volumes:
-  #     - meili_data:/meili_data
-  #   ports:
-  #     - "7700:7700"
-  #   healthcheck:
-  #     test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
-  #     interval: 5s
-  #     timeout: 3s
-  #     retries: 10
-  #   networks:
-  #     - internal
+  # 2026-12-16: upstream 側の image digest 固定に追随（コメントアウトは維持）。
+#   meilisearch:
+#     image: getmeili/meilisearch:v1.13.3@sha256:bed3fb650e62da53145777204891159242f6ea4ce69e215b36223af4aa64a0ae
+#     restart: unless-stopped
+#     environment:
+#       MEILI_DB_PATH: /meili_data
+#       MEILI_LOG_LEVEL: WARN
+#     volumes:
+#       - meili_data:/meili_data
+#     ports:
+#       - "7700:7700"
+#     healthcheck:
+#       test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
+#       interval: 5s
+#       timeout: 3s
+#       retries: 10
+#     networks:
+#       - internal
 
   rss-bridge:
-    image: rssbridge/rss-bridge:latest
+    build: docker/rss-bridge
     restart: unless-stopped
     ports:
       - "8080:80"
@@ -112,7 +113,7 @@ services:
       - internal
 
   flaresolverr:
-    image: ghcr.io/flaresolverr/flaresolverr:latest
+    build: docker/flaresolverr
     restart: unless-stopped
     environment:
       LOG_LEVEL: info
